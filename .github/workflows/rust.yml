@@ -1,0 +1,39 @@
+name: Rust
+
+# Builds, tests and lints the Rust code on every push and pull request to
+# main, except when only the proposal or Markdown files changed.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "proposal/**"
+      - "**.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "proposal/**"
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup component add clippy
+
+      # --locked fails if Cargo.lock is out of date with Cargo.toml.
+      - name: Test
+        run: cargo test --locked
+
+      # -D warnings turns any clippy warning into a failure.
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
