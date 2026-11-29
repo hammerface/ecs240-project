@@ -1,6 +1,7 @@
-// Messy grammar, transcribed from Section 3 of the proposal. Everything except
-// expressions follows the proposal rule for rule; see `Expr` below for why
-// expressions are split into precedence levels.
+// Messy grammar, transcribed from Section 3 of the proposal. Each rule is
+// labeled with the proposal's version. Two places differ in form but accept
+// exactly the same programs: the "one or more" rules (P, L) use LALRPOP's `+`,
+// and expressions are split into precedence levels (see `Expr` below for why).
 
 use std::str::FromStr;
 use lalrpop_util::ParseError;
@@ -25,27 +26,18 @@ match {
 }
 
 // P ::= T | T P
+//
+// The proposal's "one or more" rules (P here, L below) are written with
+// LALRPOP's `+`, which collects one or more items into a `Vec` in source order.
 pub Program: Program = {
-    <t:Process> => Program { processes: vec![t] },
-    <t:Process> <mut p:Program> => {
-        p.processes.insert(0, t);
-        p
-    },
+    <processes:Process+> => Program { processes },
 };
 
 // T ::= process p { L }
+// L ::= S | S L, written `Stmt+` here and in `while` and `if` below.
 Process: Process = {
-    <l:@L> "process" <name:Ident> "{" <body:List> "}" <r:@R> =>
+    <l:@L> "process" <name:Ident> "{" <body:Stmt+> "}" <r:@R> =>
         Process { name, body, span: Span::new(l, r) },
-};
-
-// L ::= S | S L
-List: Vec<Stmt> = {
-    <s:Stmt> => vec![s],
-    <s:Stmt> <mut rest:List> => {
-        rest.insert(0, s);
-        rest
-    },
 };
 
 // S
@@ -63,12 +55,12 @@ StmtKind: StmtKind = {
     // print(e);
     "print" "(" <e:Expr> ")" ";" => StmtKind::Print(e),
     // while (c) { L }
-    "while" "(" <cond:Cond> ")" "{" <body:List> "}" => StmtKind::While { cond, body },
+    "while" "(" <cond:Cond> ")" "{" <body:Stmt+> "}" => StmtKind::While { cond, body },
     // if (c) { L }
-    "if" "(" <cond:Cond> ")" "{" <then_branch:List> "}" =>
+    "if" "(" <cond:Cond> ")" "{" <then_branch:Stmt+> "}" =>
         StmtKind::If { cond, then_branch, else_branch: None },
     // if (c) { L } else { L }
-    "if" "(" <cond:Cond> ")" "{" <then_branch:List> "}" "else" "{" <e:List> "}" =>
+    "if" "(" <cond:Cond> ")" "{" <then_branch:Stmt+> "}" "else" "{" <e:Stmt+> "}" =>
         StmtKind::If { cond, then_branch, else_branch: Some(e) },
 };
 

@@ -88,7 +88,8 @@ pub enum StmtKind {
     /// `let x = e;`
     Let { var: String, value: Expr },
     /// `send(p, e);` appends the value to the end of process `to`'s queue.
-    /// The parser doesn't check that `to` names a real process.
+    /// The parser accepts any name here; `check` verifies that `to` names a
+    /// process defined in the program.
     Send { to: String, value: Expr },
     /// `receive(x);` takes the first message from this process's queue into `var`.
     Receive { var: String },

@@ -12,9 +12,19 @@
 use crate::ast::Span;
 use std::fmt::Write;
 
-/// An error, optionally located in the source.
+/// How serious a diagnostic is. Only errors stop the program from running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Error,
+    Warning,
+    /// Information for the user, e.g. which random seed was picked.
+    Note,
+}
+
+/// An error (or warning, or note), optionally located in the source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    pub severity: Severity,
     pub message: String,
     pub span: Option<Span>,
     /// Related locations, e.g. where a duplicated process was first defined.
@@ -24,12 +34,23 @@ pub struct Diagnostic {
 impl Diagnostic {
     /// An error pointing at `span`.
     pub fn new(message: impl Into<String>, span: Span) -> Self {
-        Diagnostic { message: message.into(), span: Some(span), notes: Vec::new() }
+        Diagnostic {
+            severity: Severity::Error,
+            message: message.into(),
+            span: Some(span),
+            notes: Vec::new(),
+        }
     }
 
     /// An error with no source location.
     pub fn without_span(message: impl Into<String>) -> Self {
-        Diagnostic { message: message.into(), span: None, notes: Vec::new() }
+        Diagnostic { severity: Severity::Error, message: message.into(), span: None, notes: Vec::new() }
+    }
+
+    /// Changes the severity, e.g. `Diagnostic::without_span(..).with_severity(Severity::Warning)`.
+    pub fn with_severity(mut self, severity: Severity) -> Self {
+        self.severity = severity;
+        self
     }
 
     pub fn with_note(mut self, message: impl Into<String>, span: Span) -> Self {
@@ -37,10 +58,15 @@ impl Diagnostic {
         self
     }
 
-    /// Formats the error for the terminal, quoting the source line it points at.
-    /// `path` is only used in the `--> path:line:col` header.
+    /// Formats the diagnostic for the terminal, quoting the source line it points
+    /// at. `path` is only used in the `--> path:line:col` header.
     pub fn render(&self, path: &str, src: &str) -> String {
-        let mut out = format!("error: {}\n", self.message);
+        let label = match self.severity {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+            Severity::Note => "note",
+        };
+        let mut out = format!("{label}: {}\n", self.message);
         if let Some(span) = self.span {
             snippet(&mut out, path, src, span);
         }
@@ -108,6 +134,14 @@ mod tests {
              2 |     send(C, 1);\n  \
              |     ^^^^^^^^^^^\n"
         );
+    }
+
+    #[test]
+    fn severity_sets_the_label() {
+        let d = Diagnostic::without_span("careful").with_severity(Severity::Warning);
+        assert_eq!(d.render("p", ""), "warning: careful\n");
+        let d = Diagnostic::without_span("fyi").with_severity(Severity::Note);
+        assert_eq!(d.render("p", ""), "note: fyi\n");
     }
 
     #[test]

@@ -72,10 +72,10 @@ fn check_block(block: &[Stmt], defined: &HashMap<&str, Span>, errors: &mut Vec<D
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grammar::ProgramParser;
+    use crate::parse::parse;
 
     fn check_src(src: &str) -> Result<(), Vec<Diagnostic>> {
-        check(&ProgramParser::new().parse(src).expect("test program should parse"))
+        check(&parse(src).expect("test program should parse"))
     }
 
     fn messages(src: &str) -> Vec<String> {

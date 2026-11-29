@@ -7,7 +7,7 @@
 
 use clap::{Parser, Subcommand, ValueEnum};
 use messy::ast::Program;
-use messy::diagnostic::Diagnostic;
+use messy::diagnostic::{Diagnostic, Severity};
 use messy::interp::{Input, RunConfig, Scheduler};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -73,21 +73,28 @@ fn main() -> ExitCode {
             let scheduler = match scheduler {
                 SchedulerArg::RoundRobin => {
                     if seed.is_some() {
-                        eprintln!("messy: warning: --seed only affects --scheduler random");
+                        let d = Diagnostic::without_span("--seed only affects --scheduler random");
+                        emit(&file, &src, &d.with_severity(Severity::Warning));
                     }
                     Scheduler::RoundRobin
                 }
                 SchedulerArg::Random => {
                     let seed = seed.unwrap_or_else(|| {
                         let seed: u64 = rand::random();
-                        eprintln!("messy: using seed {seed} (rerun with --seed {seed} to replay)");
+                        let d = Diagnostic::without_span(format!(
+                            "using seed {seed} (rerun with --seed {seed} to replay)"
+                        ));
+                        emit(&file, &src, &d.with_severity(Severity::Note));
                         seed
                     });
                     Scheduler::Random { seed }
                 }
             };
             let config = RunConfig { scheduler, inputs, max_steps };
-            report(&file, &src, messy::interp::run(&program, &config))
+            match messy::interp::run(&program, &config) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(d) => fail(&file, &src, &d),
+            }
         }
         Command::Compile { file, output } => {
             // `load` prints any parse or check errors and returns None, so only a
@@ -95,16 +102,14 @@ fn main() -> ExitCode {
             let Some((src, program)) = load(&file) else { return ExitCode::FAILURE };
             let rust = match messy::codegen::generate(&program) {
                 Ok(rust) => rust,
-                Err(d) => return report::<()>(&file, &src, Err(d)),
+                Err(d) => return fail(&file, &src, &d),
             };
             let output = output.unwrap_or_else(|| file.with_extension("rs"));
-            match std::fs::write(&output, rust) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(e) => {
-                    eprintln!("error: couldn't write {}: {e}", output.display());
-                    ExitCode::FAILURE
-                }
+            if let Err(e) = std::fs::write(&output, rust) {
+                let d = Diagnostic::without_span(format!("couldn't write {}: {e}", output.display()));
+                return fail(&file, &src, &d);
             }
+            ExitCode::SUCCESS
         }
         Command::Check { file, ast } => {
             // `load` prints any parse or check errors and returns None, so this
@@ -124,36 +129,37 @@ fn load(file: &Path) -> Option<(String, Program)> {
     let src = match std::fs::read_to_string(file) {
         Ok(src) => src,
         Err(e) => {
-            eprintln!("error: couldn't read {}: {e}", file.display());
+            // No source to quote, so an empty one: the message has no span anyway.
+            emit(file, "", &Diagnostic::without_span(format!("couldn't read {}: {e}", file.display())));
             return None;
         }
     };
-    let path = file.display().to_string();
     let program = match messy::parse::parse(&src) {
         Ok(program) => program,
         Err(d) => {
-            eprint!("{}", d.render(&path, &src));
+            emit(file, &src, &d);
             return None;
         }
     };
     if let Err(errors) = messy::check::check(&program) {
-        for d in errors {
-            eprint!("{}", d.render(&path, &src));
+        for d in &errors {
+            emit(file, &src, d);
         }
         return None;
     }
     Some((src, program))
 }
 
-/// Prints the error from a later stage, if any, and picks the exit code.
-fn report<T>(file: &Path, src: &str, result: Result<T, Diagnostic>) -> ExitCode {
-    match result {
-        Ok(_) => ExitCode::SUCCESS,
-        Err(d) => {
-            eprint!("{}", d.render(&file.display().to_string(), src));
-            ExitCode::FAILURE
-        }
-    }
+/// Prints a diagnostic to stderr. Every message from `messy` itself goes through
+/// here, so they all look the same; stdout is left for the program's own output.
+fn emit(file: &Path, src: &str, d: &Diagnostic) {
+    eprint!("{}", d.render(&file.display().to_string(), src));
+}
+
+/// Prints an error and returns the failure exit code.
+fn fail(file: &Path, src: &str, d: &Diagnostic) -> ExitCode {
+    emit(file, src, d);
+    ExitCode::FAILURE
 }
 
 /// Parses `--input` values: `NAME=VALUE` or `PROCESS.NAME=VALUE`.
