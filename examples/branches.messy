@@ -1,0 +1,15 @@
+// `if`/`else` nested in a `while` loop. Should print 0, 1 and 100.
+
+process A {
+    let i = 0;
+    while (i < 5) {
+        if (i == 2) {
+            print(100);
+        } else {
+            if (i < 2) {
+                print(i);
+            }
+        }
+        let i = i + 1;
+    }
+}

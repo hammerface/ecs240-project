@@ -1,0 +1,12 @@
+// The simplest deadlock: each process waits to receive before it sends, so
+// neither can ever start.
+
+process A {
+    receive(x);
+    send(B, 1);
+}
+
+process B {
+    receive(y);
+    send(A, 1);
+}

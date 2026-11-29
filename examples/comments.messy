@@ -1,0 +1,8 @@
+// comment on the first line
+process A { // after a token
+    let x = 1; // trailing
+    // own line, indented
+    print(x // between tokens
+        + 2);
+}
+// comment at end of file with no newline

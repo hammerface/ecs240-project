@@ -1,0 +1,5 @@
+// Should be rejected before running: `send` to a process that does not exist.
+
+process A {
+    send(C, 1);
+}

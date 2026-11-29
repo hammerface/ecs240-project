@@ -1,0 +1,3 @@
+[workspace]
+members = ["messy", "messy-runtime"]
+resolver = "3"

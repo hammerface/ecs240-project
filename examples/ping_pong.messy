@@ -1,0 +1,18 @@
+// Counts to 3 by bouncing a number between two processes.
+process Ping {
+    let n = 0;
+    while (n < 3) {
+        send(Pong, n);
+        receive(n);
+        print(n);
+    }
+    send(Pong, 0 - 1);
+}
+
+process Pong {
+    receive(m);
+    while (m != 0 - 1) {
+        send(Ping, m + 1);
+        receive(m);
+    }
+}

@@ -1,0 +1,128 @@
+// Messy grammar, transcribed from Section 3 of the proposal. Everything except
+// expressions follows the proposal rule for rule; see `Expr` below for why
+// expressions are split into precedence levels.
+
+use std::str::FromStr;
+use lalrpop_util::ParseError;
+use crate::ast::*;
+use crate::diagnostic::Diagnostic;
+
+grammar;
+
+// The error type grammar actions return when they fail (see `Num`).
+extern {
+    type Error = Diagnostic;
+}
+
+// Tokens the lexer skips. Declaring any skip rule replaces LALRPOP's default
+// whitespace skipping, so whitespace has to be listed here too. `_` keeps every
+// other terminal used in the grammar as an ordinary token.
+match {
+    r"\s*" => { },
+    // `//` line comments
+    r"//[^\n\r]*[\n\r]*" => { },
+    _
+}
+
+// P ::= T | T P
+pub Program: Program = {
+    <t:Process> => Program { processes: vec![t] },
+    <t:Process> <mut p:Program> => {
+        p.processes.insert(0, t);
+        p
+    },
+};
+
+// T ::= process p { L }
+Process: Process = {
+    <l:@L> "process" <name:Ident> "{" <body:List> "}" <r:@R> =>
+        Process { name, body, span: Span::new(l, r) },
+};
+
+// L ::= S | S L
+List: Vec<Stmt> = {
+    <s:Stmt> => vec![s],
+    <s:Stmt> <mut rest:List> => {
+        rest.insert(0, s);
+        rest
+    },
+};
+
+// S
+Stmt: Stmt = {
+    <l:@L> <kind:StmtKind> <r:@R> => Stmt { kind, span: Span::new(l, r) },
+};
+
+StmtKind: StmtKind = {
+    // let x = e;
+    "let" <var:Ident> "=" <value:Expr> ";" => StmtKind::Let { var, value },
+    // send(p, e);
+    "send" "(" <to:Ident> "," <value:Expr> ")" ";" => StmtKind::Send { to, value },
+    // receive(x);
+    "receive" "(" <var:Ident> ")" ";" => StmtKind::Receive { var },
+    // print(e);
+    "print" "(" <e:Expr> ")" ";" => StmtKind::Print(e),
+    // while (c) { L }
+    "while" "(" <cond:Cond> ")" "{" <body:List> "}" => StmtKind::While { cond, body },
+    // if (c) { L }
+    "if" "(" <cond:Cond> ")" "{" <then_branch:List> "}" =>
+        StmtKind::If { cond, then_branch, else_branch: None },
+    // if (c) { L } else { L }
+    "if" "(" <cond:Cond> ")" "{" <then_branch:List> "}" "else" "{" <e:List> "}" =>
+        StmtKind::If { cond, then_branch, else_branch: Some(e) },
+};
+
+// c ::= e < e | e == e | e != e
+Cond: Cond = {
+    <lhs:Expr> "<" <rhs:Expr> => Cond { op: CmpOp::Lt, lhs, rhs },
+    <lhs:Expr> "==" <rhs:Expr> => Cond { op: CmpOp::Eq, lhs, rhs },
+    <lhs:Expr> "!=" <rhs:Expr> => Cond { op: CmpOp::Ne, lhs, rhs },
+};
+
+// e ::= n | x | e + e | e - e | e * e | (e)
+//
+// Written as one rule, `e` is ambiguous. It's split into one rule per
+// precedence level, following the proposal's prose: `*` binds tighter than
+// `+` and `-`, and all three are left-associative. Each level recurses on the
+// left and takes its right operand from the level below, which makes
+// `1 + 2 * 3` parse as `1 + (2 * 3)` and `1 - 2 - 3` as `(1 - 2) - 3`.
+
+// Lowest precedence: e + e, e - e
+Expr: Expr = {
+    <lhs:Expr> <op:AddOp> <rhs:Term> => Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) },
+    Term,
+};
+
+// Higher precedence: e * e
+Term: Expr = {
+    <lhs:Term> <op:MulOp> <rhs:Factor> => Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) },
+    Factor,
+};
+
+// Atoms: n, x, (e)
+Factor: Expr = {
+    <n:Num> => Expr::Lit(Literal::Int(n)),
+    <x:Ident> => Expr::Var(x),
+    "(" <e:Expr> ")" => e,
+};
+
+AddOp: BinOp = {
+    "+" => BinOp::Add,
+    "-" => BinOp::Sub,
+};
+
+MulOp: BinOp = {
+    "*" => BinOp::Mul,
+};
+
+// n: integer literal (an error rather than a panic if it doesn't fit in i64)
+Num: i64 = {
+    <l:@L> <s:r"[0-9]+"> <r:@R> =>? i64::from_str(s).map_err(|_| ParseError::User {
+        error: Diagnostic::new("integer literal too large", Span::new(l, r)),
+    }),
+};
+
+// x and p: variable and process names share one token
+Ident: String = {
+    r"[a-zA-Z_][a-zA-Z0-9_]*" => <>.to_string(),
+};

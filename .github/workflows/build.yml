@@ -3,6 +3,9 @@ name: Build PDF
 on:
   push:
     branches: [main]
+    paths:
+      - "proposal/**"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
 
 permissions:
@@ -17,13 +20,14 @@ jobs:
       - name: Compile LaTeX
         uses: xu-cheng/latex-action@v3
         with:
+          working_directory: proposal
           root_file: proposal.tex
 
       - name: Publish to "pdf" branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir out && cp proposal.pdf out/ && cd out
+          mkdir out && cp proposal/proposal.pdf out/ && cd out
           git init -q -b pdf
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

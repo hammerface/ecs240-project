@@ -1,0 +1,11 @@
+// The example from Section 3 of the proposal: A sends its input to B, which
+// prints it. Needs an input, e.g. `messy run proposal.messy -i input=5`.
+
+process A {
+    send(B, input);
+}
+
+process B {
+    receive(msg);
+    print(msg);
+}

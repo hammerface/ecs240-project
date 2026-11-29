@@ -1,0 +1,12 @@
+[package]
+name = "messy"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+lalrpop-util = { version = "0.23.2", features = ["lexer", "unicode"] }
+rand = "0.10.4"
+
+[build-dependencies]
+lalrpop = "0.23.2"
