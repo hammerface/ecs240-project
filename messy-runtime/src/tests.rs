@@ -33,7 +33,7 @@ fn wait_forever(ctx: &ProcessContext) -> Result<(), Error> {
 }
 
 #[test]
-fn deadlock_is_reported() {
+fn deadlock_reported() {
     let result = run_with(&["A", "B"], &[wait_forever, wait_forever], &[]);
     assert_eq!(
         result,
@@ -50,7 +50,7 @@ fn panic_now(_: &ProcessContext) -> Result<(), Error> {
 }
 
 #[test]
-fn a_panic_stops_every_process() {
+fn panic_stops_every_process() {
     let result = run_with(&["A", "B"], &[panic_now, wait_forever], &[]);
     assert_eq!(result, Err(Error::new("process panicked")));
 }
@@ -75,7 +75,7 @@ fn pong(ctx: &ProcessContext) -> Result<(), Error> {
 }
 
 #[test]
-fn ping_pong_never_hangs_or_reports_a_false_deadlock() {
+fn ping_pong_is_valid() {
     for _ in 0..20 {
         assert_eq!(run_with(&["Ping", "Pong"], &[ping, pong], &[]), Ok(()));
     }
@@ -102,7 +102,7 @@ fn inputs_reach_the_right_processes() {
 }
 
 #[test]
-fn bad_inputs_are_rejected() {
+fn bad_inputs_rejected() {
     let run = |list: &[&str]| run_with(&["A"], &[finish_immediately], &args(list));
     assert_eq!(
         run(&["-i", "x=y"]),
