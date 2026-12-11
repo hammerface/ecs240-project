@@ -43,6 +43,19 @@ cargo run -q -- check examples/ping_pong.messy
   (default: the input path with `.rs`).
 - `messy check --ast <file>` prints the parsed syntax tree.
 
+### Building a compiled program
+
+`scripts/build.sh` compiles a program to an executable in one step: it builds
+the runtime, runs `messy compile`, and builds the Rust file with `rustc`.
+
+```
+scripts/build.sh examples/proposal.messy -o /tmp/proposal
+/tmp/proposal -i input=5
+```
+
+Without `-o`, the executable goes next to the source file, without `.messy`.
+Compiled programs take the same `-i` inputs as `messy run`.
+
 ## Working on the code
 
 Every program goes through the same pipeline:
