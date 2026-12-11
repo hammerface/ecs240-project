@@ -1,0 +1,474 @@
+\documentclass[11pt]{article}
+
+
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{enumerate}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{needspace}
+\usepackage{tikz}
+\usepackage{array}
+\usetikzlibrary{positioning, arrows.meta}
+
+
+\setlength{\parindent}{0pt}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\begin{document}
+
+\begin{center}
+{\Large Messy: A Small Message-Passing Language}
+
+\medbreak
+{\Large Project Report}
+
+\medbreak
+{\large ECS240 - Fall 2026}
+
+\medbreak
+{\large Pramodya Rajapakse, Qingze He, Jim Brower}
+\end{center}
+\vspace{1em}
+
+\begin{enumerate}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%   Introduction and motivation          %%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\needspace{4\baselineskip}
+\item
+\textbf{Introduction and motivation}
+
+\begin{enumerate}[label*=\arabic*.]
+
+\needspace{4\baselineskip}
+\item
+\textbf{Problem domain and motivation}
+
+Our project's application domain is concurrent and distributed systems computing. The problem we tackled is modeling concurrency using message passing as a means to address many of the issues with traditional shared-memory frameworks. Using threads and locks to assure data correctness historically led to many issues like race conditions, deadlock, and unpredictable operations. Many platforms have switched to a message passing framework with ``actors''\cite{armstrong2003making,vinoskierlang2012}, and we wanted to explore a conceptual language with native support for this type of system.
+
+\needspace{4\baselineskip}
+\item
+\textbf{Proposed language}
+
+We designed a custom language built around the actor model, where lightweight processes communicate only via message passing. Beyond primitives and standard control flow operations, the core feature is that each process can perform tasks and send/receive messages to and from other processes. Example syntax and the full grammar are given in Section 3.
+
+\medbreak
+\medbreak
+An example Messy program is shown below. Process A sends its input value to process B, which receives it and prints it. Running it with the input \texttt{input=5} prints \texttt{5}.
+
+\begin{verbatim}
+process A {
+    send(B, input);
+}
+
+process B {
+    receive(msg);
+    print(msg);
+}
+\end{verbatim}
+
+\needspace{4\baselineskip}
+\item
+\textbf{Proposed tool}
+
+The interpreter for our custom language directly evaluates the program, printing the output of the simulated process interactions to the terminal. We also implemented a transpiler (code generator) for our language, taking a program in the toy language and converting it to Rust code. The input of the transpiler is a program in the custom language, and the output is a separate Rust file which can be compiled, together with our runtime library, and run. A user interacts with the tool through a lightweight CLI program, either running the interpreter on a program written in the toy language, or using the transpiler to convert it to a Rust file.
+
+\needspace{4\baselineskip}
+\item
+\textbf{Scope and related work}
+
+The overall model of using message passing for concurrency is well established, with languages like Erlang\cite{armstrong2003making} and Elixir\cite{elixir} being industry standard tools for implementing actors and fault tolerance. Erlang already has a robust framework for supporting message passing\cite{vinoskierlang2012}, and the success of using it on production level software has led to ongoing work to understand the bounds and limitations of message passing concurrency\cite{shi2025complexitytestingmessagepassingconcurrency}. There are many libraries which provide actors and asynchronous message passing tools, like Tokio\cite{tokio}, but our concept is a language whose native syntax is entirely built around this framework.
+
+\needspace{4\baselineskip}
+\item
+\textbf{Response to Proposal Feedback}
+
+\end{enumerate}
+
+\bigbreak
+
+%%%%%%%%%%%%%%%%%%%%%
+%%%%%   Goals   %%%%%
+%%%%%%%%%%%%%%%%%%%%%
+
+\needspace{4\baselineskip}
+\item
+\textbf{Goals}
+
+\medbreak
+\textbf{Minimum goal:}
+\newline
+The minimum goal is to have a working lexer and parser that would generate an AST from a text file written in our
+toy language. The interpreter would support concurrent process execution with asynchronous message passing in a
+single thread, and the transpiler would generate Rust code that runs on our runtime. We would implement at least
+one scheduler. A user would have access to a simple CLI that supports running the interpreter and transpiler, and a
+few simple programs to test with.
+
+\medbreak
+\textbf{Target goal:}
+\newline
+The target goal would additionally have our interpreter support a seeded random scheduler, so that any run can be
+replayed exactly. We would also extend the language beyond integers with a few more value types for messages (such
+as strings or pairs).
+
+\medbreak
+\textbf{Reach goal:}
+\newline
+Our reach goal would include everything from the minimum and target goals, but also have the processes communicate
+over the network through TCP. We would also try to include an exhaustive scheduler for the interpreter that tries
+every interleaving, and a small IR with simple optimizations such as constant folding for the compiler. If time
+permits, we'd potentially explore writing a consensus protocol like Raft in our language.
+
+\bigbreak
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%   Theory part: Syntax and Semantics    %%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\needspace{4\baselineskip}
+\item
+\textbf{Syntax and Semantics}
+
+Our language enables multiple processes to communicate through message queues. Each process can send and receive integer messages (see the example in Section 1).
+
+We use $n$ for integer literals, $x$ for variables, and $p$ for process names. We use $e$ for integer expressions,
+$c$ for conditions, $S$ for statements, $L$ for a sequence of one or more statements, $T$ for processes, and $P$
+for programs. Arithmetic is on integers, with \texttt{*} binding tighter than \texttt{+} and \texttt{-}, and all
+three left-associative.
+
+\begin{minipage}{\linewidth}
+\begin{verbatim}
+e ::= n | x | e + e | e - e | e * e | (e)
+
+c ::= e < e | e == e | e != e
+
+S ::= let x = e;
+    | send(p, e);
+    | receive(x);
+    | print(e);
+    | while (c) { L }
+    | if (c) { L }
+    | if (c) { L } else { L }
+
+L ::= S | S L
+
+T ::= process p { L }
+
+P ::= T | T P
+\end{verbatim}
+\end{minipage}
+
+\medskip
+\noindent\textbf{Example: Ping and Pong}
+
+\begin{verbatim}
+process Ping {
+    let n = 0;
+    while (n < 3) {
+        send(Pong, n);
+        receive(n);
+        print(n);
+    }
+    send(Pong, 0 - 1);
+}
+
+process Pong {
+    receive(m);
+    while (m != 0 - 1) {
+        send(Ping, m + 1);
+        receive(m);
+    }
+}
+\end{verbatim}
+
+
+\medskip
+\noindent\textbf{Semantics}
+
+Let $I$ give the initial values of variables in each process, let $P$ be a Messy program, and let $O$ be a sequence of printed integers. A triple \((I,P,O)\) belongs to the semantics if some schedule allows \(P\) to run from input \(I\) and print exactly \(O\) in order. Each process has its own variables, an initially empty message queue, and a sequence of statements to execute. The output sequence is initially empty. At each step, the scheduler chooses one process that can execute its next statement. and the expressions use the current process's variable values.
+
+\texttt{let x = e;} evaluates \texttt{e} and stores the result in
+\texttt{x}, creating or updating the variable. All blocks in a process
+use the same variables. \texttt{send(p, e);} evaluates \texttt{e} and adds
+its value to the end of process \texttt{p}'s queue. The sender can then
+continue. \texttt{receive(x);} removes the first value from the current
+process's queue and stores it in \texttt{x}. If the queue is empty, the
+process waits at that statement while other processes can still run.
+\texttt{print(e);} appends the value of \texttt{e} to the output sequence.
+
+if the condition is true, the process executes then branch. If it is false, the process executes the else branch if present, or continues to the next statement. A while loop checks its condition before each iteration. It will exits when the condition is false. If at least one process is unfinished and all unfinished processes are waiting to receive from empty queues, the program is deadlocked.
+
+
+
+\bigbreak
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%   Implementation plan   %%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\needspace{4\baselineskip}
+\item
+\textbf{Implementation plan}
+
+\begin{enumerate}[label*=\arabic*.]
+
+\needspace{4\baselineskip}
+\item
+\textbf{Tool and language selection}
+
+We wrote everything in Rust. Using Rust for both the tools and the runtime meant we could share the AST between the interpreter and the code generator, and the code our compiler generates calls straight into the runtime. The project is a Cargo workspace with two crates: \texttt{messy}, which contains the parser, checker, interpreter, code generator and command-line interface, and \texttt{messy-runtime}, the runtime library that compiled programs link against.
+
+\needspace{4\baselineskip}
+\item
+\textbf{Incorporating existing tools}
+
+Most of the core implementation was made from scratch, although we relied on LALRPOP\cite{lalrpop}, which is the most common parser generator in the Rust ecosystem (the instructor noted it was fine to use an existing lexer and parser generator). 
+
+\medbreak
+Beyond that, we stuck to the Rust standard library, apart from \texttt{clap} for command-line parsing and \texttt{rand} for picking a seed when none is given: message passing is the core feature of our language, so we did not want an existing actor or channel crate doing it for us. The mailboxes, locking and threads in the runtime are built directly on \texttt{std::sync} and \texttt{std::thread}, and the runtime crate has no dependencies at all. Everything else was written from scratch: the grammar and AST, the semantic checker, error reporting, the interpreter and its schedulers, the code generator and the runtime.
+
+\needspace{4\baselineskip}
+\item
+\textbf{Architecture of the code}
+
+Our architecture is shown below:
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[
+      node distance=0.55cm and 0.9cm,
+      box/.style={draw, rounded corners, align=center, minimum height=0.9cm, font=\small},
+      data/.style={align=center, font=\small\itshape},
+      arr/.style={-Stealth}
+    ]
+    \node[data] (src) {source\\program};
+    \node[box, right=of src] (parse) {Lexer \&\\Parser};
+    \node[box, right=of parse] (check) {Semantic\\checker};
+    \node[box, above right=0.1cm and 1.6cm of check] (interp) {Interpreter};
+    \node[box, below right=0.1cm and 1.6cm of check] (gen) {Code\\generator};
+    \node[data, right=of interp] (traces) {output\\traces};
+    \node[box, right=of gen] (cargo) {cargo / rustc};
+    \node[box, below=of cargo] (rt) {Runtime\\library};
+    \node[data, right=of cargo] (exe) {executable};
+
+    \draw[arr] (src) -- (parse);
+    \draw[arr] (parse) -- node[above, font=\scriptsize] {AST} (check);
+    \coordinate[right=0.6cm of check] (fork);
+    \draw (check) -- (fork);
+    \draw[arr] (fork) |- (interp);
+    \draw[arr] (fork) |- (gen);
+    \draw[arr] (interp) -- (traces);
+    \draw[arr] (gen) -- node[above, font=\scriptsize] {Rust} (cargo);
+    \draw[arr] (rt) -- (cargo);
+    \draw[arr] (cargo) -- (exe);
+  \end{tikzpicture}
+  \caption{Architecture.}
+  \label{fig:architecture}
+\end{figure}
+
+\medbreak
+Both the interpreter and the compiler share a front end, which parses the program into an AST following the grammar in Section 3 and then checks it, rejecting duplicate process names and sends to processes that are not defined. Errors from every stage are reported in a common form that quotes the offending source line.
+
+\medbreak
+The interpreter (\texttt{interp.rs}) runs the processes on a single thread. For each process, it keeps track of its variables, its message queue, and the statements which haven't been executed. Then, the scheduler will choose one process to take the next step. The interpreter also supports random scheduling with a seed so that the same run can be repeated.
+
+\medbreak
+The compiler (\texttt{codegen.rs}) turns each \texttt{process} into a Rust function, with \texttt{send} and \texttt{receive} becoming calls into the runtime, and generates a \texttt{main} function that hands the list of processes to the runtime. Each Messy variable becomes a Rust variable holding an optional number, declared once at the top of the function, so that a \texttt{let} inside a loop updates the same variable and reading a variable that was never assigned is detected at run time. Arithmetic goes through the runtime's checked operations, so overflow is an error, as in the interpreter. The generated file is compiled with \texttt{rustc} against the runtime library to produce an executable.
+
+\medbreak
+The runtime (\texttt{messy-runtime}) runs each process on its own thread and keeps a mailbox for each one (a queue, with all mailboxes behind a single mutex and a condition variable so \texttt{receive} can sleep until something arrives). Because all of this state sits behind one lock, the runtime can also detect deadlock: when every process that has not finished is asleep in \texttt{receive}, it reports an error instead of hanging. A failure in one process stops the whole program. The runtime also reads the command-line inputs (\texttt{-i}) of the compiled program, using the same syntax as the interpreter. In the proposal we planned to hide message delivery behind an interface so that messages could later travel between OS processes over TCP; we did not build that interface or the networking, so delivery is in-memory only.
+
+\medbreak
+Every component in Figure~\ref{fig:architecture} is implemented. The reach goals (TCP networking, an exhaustive scheduler, and an IR with optimizations) were not.
+
+\needspace{4\baselineskip}
+\item
+\textbf{Development effort}
+
+In \texttt{messy/src/interp.rs}, we used a hashmap for each process's variables. We also use a \texttt{VecDeque} for its mailbox. Send message adds a value to the back of the receiver's mailbox, and receiving takes a value from the front. We used a stack to keep track of the remaining statements.
+
+\medbreak
+For the code generator and runtime, the main pieces were as follows. In \texttt{codegen.rs}, \texttt{generate} produces the whole file, \texttt{generate\_process} writes one process function, and \texttt{generate\_block} translates statements, calling itself for the bodies of \texttt{while} and \texttt{if}; small helpers translate expressions and conditions, and collect the variables each process uses so they can be declared up front. In the runtime's \texttt{lib.rs}, a \texttt{ProcessContext} gives each process its \texttt{send}, \texttt{receive} and input operations over a shared state (the mailboxes, which processes are asleep or finished, and the first error), and \texttt{run} parses the program's inputs, starts one thread per process and reports the outcome. The most difficult part was the runtime's synchronization: a process sleeping in \texttt{receive} must be woken exactly when a message arrives, and deadlock detection must count sleeping processes correctly, or a correct program can hang or be reported as deadlocked by mistake. The code generator itself is smaller, since most of its work is a direct translation of each statement.
+
+\medbreak
+Looking at Figure~\ref{fig:architecture}, we needed to write the grammar and AST, the interpreter and its schedulers, the runtime, the code generator, and the CLI. Since our programs are nondeterministic, most of our tests use programs whose output doesn't depend on scheduling, so compiled and interpreted output can be compared directly. The runtime and code generator have their own unit tests, including a stress test in which two processes pass messages back and forth thousands of times to catch lost wake-ups and false deadlocks, and we compiled each of the ten example programs and compared its output with the interpreter's. We did not implement the exhaustive scheduler, so we could not check that every compiled output is one the interpreter says is possible.
+
+\medbreak
+We did not attempt to recover from crashed processes or lost messages (a process that fails stops the whole program), or encrypt messages (if that's ever needed it belongs at the network layer, like TLS). Anything not in the grammar from Section 3, such as creating new processes at run time, was also out of scope.
+
+\needspace{4\baselineskip}
+\item
+\textbf{Challenges}
+
+In the interpreter, bugs that depend on interleaving may be rare and hard to reproduce, which the seeded scheduler helps with. In the runtime, concurrency bugs of our own (like a lost wakeup in a mailbox) would make correct programs hang, so we compared against the interpreter to tell these apart from real deadlocks. Networking adds problems like finding other processes and partial failures, so we planned to attempt it only once the in-memory version worked, and we did not get to it.
+
+\medbreak
+\textbf{Addressed.} The hardest problem was getting the runtime's waiting and waking right. A process that calls \texttt{receive} on an empty mailbox goes to sleep, and the runtime keeps a count of sleeping and finished processes to detect deadlock. If that count is updated by the receiver after it wakes up, there is a short window in which a message has already been delivered but the receiver is still counted as asleep, and a sender that finishes at that moment makes the runtime report a deadlock that is not real. We fixed this by having \texttt{send} update the count at the moment it delivers the message, all under the same lock. The check also has to run when the last running process finishes, not only when a process goes to sleep. These bugs depend on timing, so we added a stress test in which two processes pass messages back and forth thousands of times, repeated many times, to catch hangs and false deadlocks.
+
+\medbreak
+A second problem was that a failure in one process could leave the others asleep forever. An error such as overflow, or a panic in the generated code (for example a failed write to a closed pipe), ended that process's thread without telling the others. We now record the first error, wake every sleeping process, and catch panics and turn them into ordinary errors, so the whole program stops with a message and an exit code instead of hanging.
+
+\medbreak
+A third problem was making the compiled program agree with the interpreter, since the two are written separately. We made the interpreter's choices explicit in the generated code: integer overflow is an error, so arithmetic goes through checked operations; reading an unassigned variable is a run-time error, so each variable is stored as an optional number; and all blocks in a process share one table of variables, so variables are declared once at the top of each function and \texttt{let} becomes an assignment. We used the same wording for errors, and the same \texttt{-i} syntax for inputs, in both. Messy names that are not valid in Rust (such as \texttt{match}, \texttt{self} or a lone \texttt{\_}) are handled by prefixing every generated name.
+
+\medbreak
+\textbf{Unaddressed.} Testing compiled programs is limited by nondeterminism. In the compiled program the operating system decides when each thread runs, so for programs whose output depends on scheduling, such as the ordered dining philosophers, the compiled output can differ from the interpreter's in line order while still being correct, and \texttt{print} does not say which process printed. The naive dining philosophers example is only guaranteed to deadlock under the round-robin scheduler, so a compiled run may not deadlock. Checking that every compiled output is one the interpreter allows needs the exhaustive scheduler, which we did not have the chance to build. We also have no automated test that compiles every example and compares it with the interpreter (the comparison was done manually).
+
+\medbreak
+Two smaller open challenges are 1) errors in compiled programs do not point at a line of the source, unlike the interpreter's, because the generated code carries no source positions, and 2) \texttt{messy compile} only writes the Rust file, and building it needs the runtime library, so the user must compile it with \texttt{rustc} or Cargo themselves, and there is no single command that compiles and runs a Messy program.
+
+\end{enumerate}
+
+\bigbreak
+\item
+\textbf{Results}
+
+\medskip
+The interpreter runs multiple Messy processes on a single thread and
+allows them to exchange integer messages. We ran the Ping/Pong program from Section 3 with the interpreter. The program sets \texttt{n} to 0, so it only need the source file. The command and its output were:
+
+\begin{verbatim}
+$ cargo run -q -- run examples/ping_pong.messy
+1
+2
+3
+\end{verbatim}
+
+Ping printed the expected values. After printing 3, it sent the stop signal to Pong, and both processes finished.
+
+\medbreak
+We then compiled the same program to Rust with \texttt{messy compile}. The generated file contains one function per process and a \texttt{main} that hands them to the runtime. For example, the function for \texttt{Pong} is:
+
+\begin{verbatim}
+fn p_Pong(ctx: &rt::ProcessContext) -> Result<(), rt::Error> {
+    let mut v_m: Option<rt::Value> = ctx.input("m");
+    v_m = Some(ctx.receive()?);
+    while rt::var(v_m, "m")? != rt::sub(0i64, 1i64)? {
+        ctx.send(0, rt::add(rt::var(v_m, "m")?, 1i64)?);
+        v_m = Some(ctx.receive()?);
+    }
+    Ok(())
+}
+\end{verbatim}
+
+Building the generated file against the runtime library and running it prints the same values as the interpreter:
+
+\begin{verbatim}
+$ cargo run -q -- compile examples/ping_pong.messy -o ping_pong.rs
+$ rustc --edition 2024 ping_pong.rs -o ping_pong \
+    --extern messy_runtime=target/debug/libmessy_runtime.rlib \
+    -L dependency=target/debug/deps
+$ ./ping_pong
+1
+2
+3
+\end{verbatim}
+
+Inputs and errors behave as they do in the interpreter. The compiled program takes the same \texttt{-i} flags, and reading a variable that was never set is a run-time error. For the example in Section 1, which sends an input from \texttt{A} to \texttt{B}:
+
+\begin{verbatim}
+$ ./proposal -i input=5
+5
+$ ./proposal
+error: unbound variable `input`
+\end{verbatim}
+
+The runtime also detects deadlock. In \texttt{examples/deadlock.messy} both processes wait to receive and nobody sends, so the interpreter and the compiled program both stop with the same message and exit code 1, instead of hanging:
+
+\begin{verbatim}
+$ ./deadlock
+error: deadlock: every unfinished process is waiting
+\end{verbatim}
+
+To check the compiler more broadly, we compiled all ten example programs, ran each compiled program 30 times, and compared its output with the interpreter's (round-robin scheduler). All ten generated files compile without warnings. Table~\ref{tab:compare} summarizes the results.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{5.9cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{4.4cm}}
+\hline
+Example & Interpreter & Compiled, 30 runs \\
+\hline
+\texttt{branches}, \texttt{comments}, \texttt{precedence}, \texttt{ping\_pong}, \texttt{proposal} & prints the expected values & identical output in 30/30 \\
+\texttt{producer\_consumer\_unbounded}, \texttt{producer\_consumer\_bounded} & consumer prints 1 to 10 & identical output in 30/30 \\
+\texttt{deadlock} & deadlock error, exit 1 & same error and exit code in 30/30 \\
+\texttt{dining\_ordered} & each philosopher prints 1, 2 & same six lines in 30/30; same order as the interpreter in 16/30 \\
+\texttt{dining\_deadlock} & deadlock error under round-robin & deadlock in 29/30; ran to completion in 1/30 \\
+\hline
+\end{tabular}
+\caption{Interpreted versus compiled behavior on the example programs.}
+\label{tab:compare}
+\end{table}
+
+For the eight programs whose output does not depend on scheduling, the compiled output was identical to the interpreter's in every run, and the two deadlock programs report the same error. The other two we expected to see differences. In \texttt{dining\_ordered}, several processes print, and the operating system decides their order, so the lines appear in a different order in some runs, but always the same set of lines. \texttt{dining\_deadlock} is only guaranteed to deadlock under the round-robin scheduler. Under the operating system's scheduling the philosophers occasionally avoid the deadlock, which is a behavior the semantics allows.
+
+\medbreak
+The interpreter is about 170 lines of Rust, the code generator about 210, and the runtime about 300, with about 210 more lines of tests for the code generator and runtime. The main limitations of the compiler are the ones listed in Section 4.5: compiled programs report run-time errors without a source line, the generated file must be built against the runtime by hand, and we have no automated test that compares every example against the interpreter.
+
+\bigbreak
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%   Collaboration plan   %%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\needspace{4\baselineskip}
+\item
+\textbf{Contribution Statement}
+
+\medbreak
+\textbf{Contributers:}
+\medbreak
+Jim Brower --
+
+\medbreak
+Qingze He -- Built the interpreter component, including implementation and testing. Participated in group meetings/discussions, and contributed to this report (Syntax and Semantics, Implementation, Results).
+
+\medbreak
+Pramodya Rajapakse -- Built the code generator (compiler) component, including implementation and testing. Participated in group meeting/discussions, and contributed to this report (Implementation, Results, Introduction and Motivation, Conclusions).
+
+\medbreak
+\textbf{AI statement:}
+\medbreak
+Jim Brower --
+
+\medbreak
+Qingze He -- I used AI to help revise, and debug the interpreter code so that it worked with our group's existing AST and command-line interface. I also used AI to polish my sections of the report, check for grammar errors, and identify points I had missed.
+
+\medbreak
+Pramodya Rajapakse -- I used AI to help debug the compiler, mainly when dealing with concurrency bugs, also for automated testing runs comparing the compiler results to the interpreter results. I also used AI to proofread my sections of the report for any grammatical errors or missed content.
+
+
+\bigbreak
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%   Conclusion and questions for feedback   %%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\needspace{4\baselineskip}
+\item
+\textbf{Conclusions}
+
+Building Messy taught us how to turn a real-world use case, processes passing messages to each other, into a formal language. It was an interesting challenge choosing the set of language constructs, giving each a precise meaning, and making every part of the toolchain agree on that meaning. The most difficult part for compiler implementation was making sure the concurrency works correctly. Message ordering, waking up a waiting process, and detecting deadlock properly all depend on small details of timing, and we it took some trial and error to catch some corner cases. Looking back, we would have liked to start the project earlier. That would have given us more time to tackle our reach goals, since it was hard to juggle the project with preparing for the final exam.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%   References cited   %%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\end{enumerate}
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+
+
+
+
+\end{document}
