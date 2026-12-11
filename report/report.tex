@@ -147,6 +147,9 @@ dropped the interface we had planned for swapping in network delivery later, sin
 
 Our language enables multiple processes to communicate through message queues. Each process can send and receive integer messages (see the example in Section 1).
 
+\medskip
+\noindent\textbf{Syntax}
+
 We use $n$ for integer literals, $x$ for variables, and $p$ for process names. We use $e$ for integer expressions,
 $c$ for conditions, $S$ for statements, $L$ for a sequence of one or more statements, $T$ for processes, and $P$
 for programs. Arithmetic is on integers, with \texttt{*} binding tighter than \texttt{+} and \texttt{-}, and all
@@ -197,22 +200,23 @@ process Pong {
 }
 \end{verbatim}
 
-
+\needspace{5\baselineskip}
 \medskip
 \noindent\textbf{Semantics}
 
-Let $I$ give the initial values of variables in each process, let $P$ be a Messy program, and let $O$ be a sequence of printed integers. A triple \((I,P,O)\) belongs to the semantics if some schedule allows \(P\) to run from input \(I\) and print exactly \(O\) in order. Each process has its own variables, an initially empty message queue, and a sequence of statements to execute. The output sequence is initially empty. At each step, the scheduler chooses one process that can execute its next statement, and expressions are evaluated using that process's variables.
+Let $\mathit{input}$ be the initial integer values of variables in each process. Let $\mathit{prog}$ be a Messy program and $\mathit{output}$ be a sequence of printed integers. A triple $(\mathit{input}, \mathit{prog}, \mathit{output})$ belongs to the semantics if some schedule allows $\mathit{prog}$ to run from $\mathit{input}$ and print exactly $\mathit{output}$ in order. Each process has its own variables, an initially empty message queue, and a sequence of statements to execute. The output sequence is initially empty. At each step, the scheduler chooses one process that can execute its next statement, and expressions are evaluated using that process's variables.
 
 \texttt{let x = e;} evaluates \texttt{e} and stores the result in
 \texttt{x}, creating or updating the variable. All blocks in a process
 use the same variables. \texttt{send(p, e);} evaluates \texttt{e} and adds
 its value to the end of process \texttt{p}'s queue. The sender can then
 continue. \texttt{receive(x);} removes the first value from the current
-process's queue and stores it in \texttt{x}. If the queue is empty, the
+process's queue and stores it in \texttt{x}. It creates \texttt{x} if the
+variable does not already exist. If the queue is empty, the
 process waits at that statement while other processes can still run.
 \texttt{print(e);} appends the value of \texttt{e} to the output sequence.
 
-If the condition is true, the process executes the then branch. If it is false, the process executes the else branch if present, or continues to the next statement. A while loop checks its condition before each iteration and exits when the condition is false. If at least one process is unfinished and all unfinished processes are waiting to receive from empty queues, the program is deadlocked.
+If the condition is true, the process executes the then branch. If it is false, the process executes the else branch if present, or continues to the next statement. A while loop checks its condition before each iteration and exits when the condition is false. If at least one process is unfinished and all unfinished processes are waiting to receive from empty queues, the program is deadlocked. A process finishes when it has no remaining statements. The program finishes normally when all processes have finished. If a run deadlocks, encounters an error or never finishes, it does not produce a valid output for the triple $(\mathit{input}, \mathit{prog}, \mathit{output})$.
 
 \textbf{Assumptions.} Each process has one mailbox, and \texttt{send} appends to it as a single step, so a process receives messages in the order they arrived. Messages from one sender stay in order; messages from different senders may interleave in any order the schedule allows. Messages are never lost, duplicated or corrupted, and there is no delay beyond the choices of the scheduler. We do not model crashed processes or network faults: an error in one process (an unbound variable or integer overflow) stops the whole program. The grammar has no unary minus, so negative numbers are written as \texttt{0 - 1}; inputs given with \texttt{-i} may be negative.
 
@@ -442,6 +446,7 @@ Qingze He -- Built the interpreter component, including implementation and testi
 Pramodya Rajapakse -- Built the code generator (compiler), including implementation and testing. Participated in group meetings, and contributed to this report (Implementation, Results, Introduction and Motivation, Conclusions).
 
 \medbreak
+\needspace{4\baselineskip}
 \textbf{AI statement:}
 \medbreak
 Jim Brower -- I used AI to polish and debug the parser and CLI code, and create example Messy programs, the front-end and CLI tests, and the automated tests comparing compiled programs with the interpreter. I also used it to identify missing content in this report.
