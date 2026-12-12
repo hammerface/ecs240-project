@@ -9,9 +9,9 @@ cargo run -q -- run examples/ping_pong.messy
 cargo run -q -- check examples/ping_pong.messy
 ```
 
-Each file starts with a comment explaining what it shows. The expected
-behavior below is written as values printed per process, since the exact
-output format of `print` isn't decided yet.
+Each file starts with a comment explaining what it shows. `print` writes one
+integer per line; the expected behavior below lists the values each process
+prints.
 
 | Program | Shows | Expected behavior |
 |---|---|---|
